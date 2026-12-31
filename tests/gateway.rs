@@ -101,14 +101,22 @@ fn g1_a_port_that_is_taken_is_named_with_its_protocol() {
     write_certificate(&folder.0, &Trust::new());
     let file = folder.0.join("gateway.toml");
     let path = file.to_str().unwrap();
-    // A port that is free for both.
+    // A port that is free for both. Windows reserves whole ranges for one of
+    // them and hands out TCP ports in order, so UDP chooses every other time.
     let (tcp, udp) = (0..100)
-        .find_map(|_| {
-            let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            let udp = std::net::UdpSocket::bind(tcp.local_addr().unwrap());
-            Some((tcp, udp.ok()?))
+        .find_map(|turn| {
+            let any = "127.0.0.1:0";
+            if turn % 2 == 0 {
+                let udp = std::net::UdpSocket::bind(any).unwrap();
+                let tcp = std::net::TcpListener::bind(udp.local_addr().unwrap());
+                Some((tcp.ok()?, udp))
+            } else {
+                let tcp = std::net::TcpListener::bind(any).unwrap();
+                let udp = std::net::UdpSocket::bind(tcp.local_addr().unwrap());
+                Some((tcp, udp.ok()?))
+            }
         })
-        .unwrap();
+        .expect("a port that is free for both");
     let at = tcp.local_addr().unwrap();
     let settings = format!(
         "listen = \"{at}\"\n[certificate]\nchain = \"chain.pem\"\nkey = \"key.pem\"\n\
