@@ -1,0 +1,30 @@
+name: Advisories
+
+# Compares Cargo.lock with the RustSec database. A new entry there says nothing
+# about a change here, so this does not stand in the way of the other workflow.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    branches: [main]
+    paths: [Cargo.lock, .github/workflows/advisories.yml]
+  pull_request:
+    branches: [main]
+    paths: [Cargo.lock, .github/workflows/advisories.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Known advisories for the crates in use
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check advisories

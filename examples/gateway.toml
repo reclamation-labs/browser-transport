@@ -1,0 +1,53 @@
+# Settings of browser-transport. Lines with # in front show the defaults.
+# Check a file with: browser-transport --config gateway.toml --check
+
+# Where browsers connect: UDP for WebTransport and TCP for WebSocket, same port.
+# For every address of the computer: ["0.0.0.0:8443", "[::]:8443"]
+listen = "127.0.0.1:4433"
+
+# The web pages that may connect, as browsers write their origin.
+# Without this line: pages from the same host name as the gateway.
+# "*" alone allows every page. There are no patterns.
+origins = ["https://play.example.com"]
+
+# Offer WebSocket where UDP is blocked.
+# websocket = true
+
+# A packet too large for a datagram on a player's path goes over the reliable
+# stream. With false it is dropped and counted.
+# large_packets = true
+# largest_packet = 1400
+
+# Numbers for the operator. Loopback addresses only.
+# metrics = "127.0.0.1:9100"
+
+# Tell this address who is behind a socket, so that the game server can ban by
+# address, and pass on the token of the page. Loopback addresses only.
+# See docs/protocol.md.
+# announce = "127.0.0.1:5099"
+
+# Write the addresses of players into the log.
+# log_addresses = false
+
+[certificate]
+# PEM files, relative to this file. They are read again when they change.
+chain = "fullchain.pem"
+key = "privkey.pem"
+# reload_seconds = 60
+
+# The game servers, by the name that stands in the browser's address.
+# Literal addresses only.
+[servers]
+zone = "127.0.0.1:5000"
+
+[limits]
+# sessions = 500
+# sessions_per_address = 8                    # an IPv6 /64 counts as one address, a proxy too
+# new_sessions_per_second = 20
+# new_sessions_per_address_per_minute = 30    # a third of it at once
+# packets_per_second = 300                    # from one browser
+# bytes_per_second = 131072                   # from one browser
+# idle_seconds = 120                          # without a sign of life from the page
+# handshake_seconds = 5
+# silence_seconds = 30                        # to find a dead connection
+# server_gone_seconds = 10

@@ -1,0 +1,95 @@
+name: Qualification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push makes the run of the older one pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      RUSTFLAGS: "-D warnings"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified toolchain version
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - name: Fetch dependencies
+        run: cargo +1.100.0 fetch --locked
+      - name: Format
+        run: cargo +1.100.0 fmt --all -- --check
+      - name: Lint
+        run: cargo +1.100.0 clippy --offline --locked --all-targets -- -D warnings
+      - name: Debug tests
+        run: cargo +1.100.0 test --offline --locked --no-fail-fast
+      - name: Release tests
+        run: cargo +1.100.0 test --offline --locked --release --no-fail-fast
+      - name: Documentation
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo +1.100.0 doc --offline --locked --no-deps
+      - name: Licenses for a built program
+        shell: bash
+        run: |
+          node tools/licenses.mjs "$(rustc +1.100.0 -vV | sed -n 's/^host: //p')" > /dev/null
+      # The runner has Chrome, Firefox, geckodriver, Node and Python.
+      - name: Tests in Chrome
+        id: chrome
+        if: runner.os == 'Linux'
+        run: cargo +1.100.0 test --offline --locked --test browser -- --ignored b6_chrome
+      # Another engine and another QUIC. It runs also when Chrome has failed.
+      - name: Tests in Firefox
+        if: steps.chrome.outcome != 'skipped' && !cancelled()
+        timeout-minutes: 12
+        run: |
+          firefox --version
+          geckodriver --version | head -1
+          cargo +1.100.0 test --offline --locked --test browser -- --ignored b6_firefox
+
+  types:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install TypeScript outside the repository
+        run: npm install --prefix "$RUNNER_TEMP/typescript" --ignore-scripts --no-audit --no-fund typescript@6.0.3
+      - name: Types of the browser client
+        run: node tests/types/check.mjs "$RUNNER_TEMP/typescript/node_modules/typescript/lib/tsc.js"
+
+  # The README's way to a public server, on a computer that has seen nothing of it.
+  deployment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      RUSTUP_TOOLCHAIN: "1.100.0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified toolchain version
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Install, renew, restart and stop as the README says
+        run: bash tests/deployment.sh
