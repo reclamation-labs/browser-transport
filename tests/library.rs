@@ -97,6 +97,26 @@ async fn l1_l2_packets_and_messages_are_the_same_on_both_transports() {
     }
 }
 
+/// With one thread, nothing else runs between the start of a session and the
+/// first message of the program.
+#[tokio::test]
+async fn l1_the_limits_come_before_what_the_program_says_at_once() {
+    let (mut listener, trust) = listen(Rules::default());
+    for transport in BOTH {
+        let at = listener.address();
+        let (client, _session) =
+            tokio::join!(Client::connect(transport, at, "zone", &trust), async {
+                let request = listener.accept().await.unwrap();
+                let session = request.accept().await.unwrap();
+                session.try_send_message("hello").unwrap();
+                session
+            });
+        // The client takes nothing else for the first frame.
+        let mut client = client.unwrap_or_else(|error| panic!("{transport:?}: {error:?}"));
+        assert_eq!(client.next_message().await, "hello");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn l1_both_sides_can_end_a_session_and_say_why() {
     let (mut listener, trust) = listen(Rules::default());

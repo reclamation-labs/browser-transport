@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The limits are now always the first frame of a session, as the protocol says, even when the program sends a message at once. The browser client handles either order; other clients may rely on this one.
+
 ## 0.1.0 (2026-12-31)
 
 First version.

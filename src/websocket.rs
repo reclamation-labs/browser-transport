@@ -366,7 +366,6 @@ fn parse(head: &[u8]) -> Result<Option<(usize, Asked)>, &'static str> {
 pub(crate) async fn run(
     socket: WebSocketStream<Box<dyn Stream>>,
     shared: Arc<Shared>,
-    welcome: bool,
     silence: Duration,
 ) {
     let (mut sink, mut source) = socket.split();
@@ -375,9 +374,6 @@ pub(crate) async fn run(
     // While the program does not take a message, nothing more is read, and what
     // the browser says meanwhile stays unseen. That is not its silence.
     let waiting = AtomicBool::new(false);
-    if welcome {
-        shared.push_own(shared.stated_limits());
-    }
 
     let read = async {
         let mut pace = PingPace::new();

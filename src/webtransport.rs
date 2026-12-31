@@ -13,23 +13,18 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
-/// Runs one session to its end. `welcome` is false for a session that was
-/// accepted only to say why it is refused.
-pub(crate) async fn run(accepted: Accepted, shared: Arc<Shared>, welcome: bool) {
+/// Runs one session to its end. What it says first is in its queue already.
+pub(crate) async fn run(accepted: Accepted, shared: Arc<Shared>) {
     // Whatever ends this, also a panic, drops the line, and that closes.
     let mut line = accepted.line;
     let quic = line.quic.clone();
     let id = datagram_start(accepted.id);
-    let largest = || largest_datagram(&quic, id.len());
+    let largest = || largest_datagram(&quic, accepted.id);
 
     let end = async {
         let Some((send, recv)) = open_stream(&quic, accepted.id).await else {
             return why(&quic).await;
         };
-        shared.largest_datagram.store(largest(), Relaxed);
-        if welcome {
-            shared.push_own(shared.stated_limits());
-        }
         tokio::select! {
             end = read_datagrams(&quic, &id, &shared) => end,
             end = read_frames(recv, &shared) => match end {
@@ -262,7 +257,9 @@ async fn watch_size(largest: impl Fn() -> u16, shared: &Shared) {
     }
 }
 
-fn largest_datagram(quic: &Connection, id: usize) -> u16 {
-    let largest = quic.max_datagram_size().unwrap_or(0).saturating_sub(id);
+/// The largest datagram of the session with this number.
+pub(crate) fn largest_datagram(quic: &Connection, session: u64) -> u16 {
+    let start = datagram_start(session).len();
+    let largest = quic.max_datagram_size().unwrap_or(0).saturating_sub(start);
     u16::try_from(largest).unwrap_or(u16::MAX)
 }

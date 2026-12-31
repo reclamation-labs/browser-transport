@@ -473,6 +473,13 @@ impl Asked {
         let context = self.context;
         let limits = context.rules.session;
         let welcome = farewell.is_none();
+        // The first frame, so it is queued before the program has the session
+        // and can say something itself.
+        let greet = |shared: &Shared| {
+            if welcome {
+                shared.push_own(shared.stated_limits());
+            }
+        };
         let transport = self.ask.transport();
         let gone = |_| io::Error::from(io::ErrorKind::ConnectionAborted);
         let shared = match self.ask {
@@ -481,8 +488,11 @@ impl Asked {
                     .await
                     .map_err(gone)??;
                 let quic = accepted.line.quic.clone();
+                let largest = webtransport::largest_datagram(&quic, accepted.id);
                 let shared = Shared::new(transport, self.remote, limits, Some(quic));
-                let run = webtransport::run(accepted, shared.clone(), welcome);
+                shared.largest_datagram.store(largest, Relaxed);
+                greet(&shared);
+                let run = webtransport::run(accepted, shared.clone());
                 spawn(run, shared.clone(), context, self.alive, farewell);
                 shared
             }
@@ -491,7 +501,8 @@ impl Asked {
                     .await
                     .map_err(gone)??;
                 let shared = Shared::new(transport, self.remote, limits, None);
-                let run = websocket::run(socket, shared.clone(), welcome, context.rules.silence);
+                greet(&shared);
+                let run = websocket::run(socket, shared.clone(), context.rules.silence);
                 spawn(run, shared.clone(), context, self.alive, farewell);
                 shared
             }
